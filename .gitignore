@@ -1,0 +1,36 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Runtime data (uploaded PDFs, rendered pages, local DB volumes)
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# Frontend / Node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Logs & local key artifacts
+*.log
+*.pem
+*.key
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

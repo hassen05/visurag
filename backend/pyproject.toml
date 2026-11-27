@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "visurag"
+version = "0.1.0"
+description = "MCP-native visual document retrieval and intelligence server"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0,<1.0",
+    "uvicorn[standard]>=0.30.0,<1.0",
+    "pydantic-settings>=2.5.0,<3.0",
+    "httpx>=0.27.0,<1.0",
+    "psycopg[binary]>=3.2.0,<4.0",
+    "redis>=5.0.0,<6.0",
+    "rq>=1.16.0,<3.0",
+    "pymupdf>=1.24.0,<2.0",
+    "python-multipart>=0.0.12,<1.0",
+    "qdrant-client>=1.12.0,<2.0",
+    "pillow>=10.0.0,<12.0",
+    "fastmcp>=2.0.0,<4.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0,<9.0",
+    "ruff>=0.6.0,<1.0",
+]
+visual-models = [
+    "torch>=2.2.0",
+    "colpali-engine>=0.3.4",
+    "transformers>=4.46.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

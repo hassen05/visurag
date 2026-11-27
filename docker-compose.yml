@@ -1,0 +1,141 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-visurag}
+      POSTGRES_USER: ${POSTGRES_USER:-visurag}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-visurag} -d ${POSTGRES_DB:-visurag}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.5
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && printf \"GET /readyz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      VISURAG_ENV: ${VISURAG_ENV:-development}
+      VISURAG_LOG_LEVEL: ${VISURAG_LOG_LEVEL:-INFO}
+      VISURAG_API_HOST: 0.0.0.0
+      VISURAG_API_PORT: 8000
+      VISURAG_CORS_ORIGINS: ${VISURAG_CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
+      VISURAG_DATABASE_URL: ${VISURAG_DATABASE_URL:-postgresql://visurag:change_me_postgres_password@postgres:5432/visurag}
+      VISURAG_REDIS_URL: ${VISURAG_REDIS_URL:-redis://redis:6379/0}
+      VISURAG_RQ_QUEUE_NAME: ${VISURAG_RQ_QUEUE_NAME:-visurag_ingestion}
+      VISURAG_QDRANT_URL: ${VISURAG_QDRANT_URL:-http://qdrant:6333}
+      VISURAG_QDRANT_API_KEY: ${VISURAG_QDRANT_API_KEY:-}
+      VISURAG_QDRANT_COLLECTION: ${VISURAG_QDRANT_COLLECTION:-visurag_pages}
+      VISURAG_STORAGE_ROOT: /app/data/storage
+      VISURAG_MAX_UPLOAD_SIZE_MB: ${VISURAG_MAX_UPLOAD_SIZE_MB:-50}
+      VISURAG_MAX_PAGES_PER_DOCUMENT: ${VISURAG_MAX_PAGES_PER_DOCUMENT:-200}
+      VISURAG_PDF_RENDER_DPI: ${VISURAG_PDF_RENDER_DPI:-150}
+      VISURAG_DEFAULT_SEARCH_LIMIT: ${VISURAG_DEFAULT_SEARCH_LIMIT:-5}
+      VISURAG_MAX_SEARCH_LIMIT: ${VISURAG_MAX_SEARCH_LIMIT:-20}
+      VISURAG_MAX_ANSWER_EVIDENCE_PAGES: ${VISURAG_MAX_ANSWER_EVIDENCE_PAGES:-4}
+      VISURAG_REQUEST_TIMEOUT_SECONDS: ${VISURAG_REQUEST_TIMEOUT_SECONDS:-30.0}
+      VISURAG_DEPENDENCY_CHECK_TIMEOUT_SECONDS: ${VISURAG_DEPENDENCY_CHECK_TIMEOUT_SECONDS:-3.0}
+      VISURAG_EMBEDDING_PROVIDER: ${VISURAG_EMBEDDING_PROVIDER:-mock}
+      VISURAG_EMBEDDING_MODEL: ${VISURAG_EMBEDDING_MODEL:-vidore/colqwen2-v1.0}
+      VISURAG_EMBEDDING_API_KEY: ${VISURAG_EMBEDDING_API_KEY:-}
+      VISURAG_EMBEDDING_DEVICE: ${VISURAG_EMBEDDING_DEVICE:-cpu}
+      VISURAG_EMBEDDING_BATCH_SIZE: ${VISURAG_EMBEDDING_BATCH_SIZE:-4}
+      VISURAG_ANSWER_PROVIDER: ${VISURAG_ANSWER_PROVIDER:-none}
+      VISURAG_ANSWER_MODEL: ${VISURAG_ANSWER_MODEL:-}
+      VISURAG_ANSWER_API_KEY: ${VISURAG_ANSWER_API_KEY:-}
+      VISURAG_MCP_ENABLED: ${VISURAG_MCP_ENABLED:-true}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=2)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["python", "-m", "visurag.ingestion.worker"]
+    environment:
+      VISURAG_ENV: ${VISURAG_ENV:-development}
+      VISURAG_LOG_LEVEL: ${VISURAG_LOG_LEVEL:-INFO}
+      VISURAG_DATABASE_URL: ${VISURAG_DATABASE_URL:-postgresql://visurag:change_me_postgres_password@postgres:5432/visurag}
+      VISURAG_REDIS_URL: ${VISURAG_REDIS_URL:-redis://redis:6379/0}
+      VISURAG_RQ_QUEUE_NAME: ${VISURAG_RQ_QUEUE_NAME:-visurag_ingestion}
+      VISURAG_QDRANT_URL: ${VISURAG_QDRANT_URL:-http://qdrant:6333}
+      VISURAG_QDRANT_API_KEY: ${VISURAG_QDRANT_API_KEY:-}
+      VISURAG_QDRANT_COLLECTION: ${VISURAG_QDRANT_COLLECTION:-visurag_pages}
+      VISURAG_STORAGE_ROOT: /app/data/storage
+      VISURAG_MAX_PAGES_PER_DOCUMENT: ${VISURAG_MAX_PAGES_PER_DOCUMENT:-200}
+      VISURAG_PDF_RENDER_DPI: ${VISURAG_PDF_RENDER_DPI:-150}
+      VISURAG_EMBEDDING_PROVIDER: ${VISURAG_EMBEDDING_PROVIDER:-mock}
+      VISURAG_EMBEDDING_MODEL: ${VISURAG_EMBEDDING_MODEL:-vidore/colqwen2-v1.0}
+      VISURAG_EMBEDDING_API_KEY: ${VISURAG_EMBEDDING_API_KEY:-}
+      VISURAG_EMBEDDING_DEVICE: ${VISURAG_EMBEDDING_DEVICE:-cpu}
+      VISURAG_EMBEDDING_BATCH_SIZE: ${VISURAG_EMBEDDING_BATCH_SIZE:-4}
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+    ports:
+      - "5173:5173"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  qdrant_data:
