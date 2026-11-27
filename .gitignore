@@ -34,3 +34,8 @@ dist/
 Thumbs.db
 .vscode/
 .idea/
+
+# Internal agent briefs and spec docs
+AGENTS.md
+ANTIGRAVITY.md
+MVP.md
